@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#A5DDFE">
+<title>On roule</title>
+<style>
+:root{--ground:#A5DDFE;--ink:#012333;--soft:#204E66;--card:rgba(255,255,255,.45);--go:#1B7A4B;--care:#9A6200;--car:#B3261E}
+@media (prefers-color-scheme:dark){:root{--ground:#0A2A43;--ink:#E5F4FE;--soft:#A5C0CF;--card:rgba(255,255,255,.07);--go:#7FDCA6;--care:#FFC24A;--car:#FF8A80}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--ground);color:var(--ink);font:16px/1.35 system-ui,-apple-system,Roboto,sans-serif;min-height:100vh}
+main{max-width:520px;margin:0 auto;padding:16px 18px 40px}
+.top{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.chip{border:0;background:var(--card);color:var(--soft);font:inherit;font-size:15px;padding:8px 14px;border-radius:99px;cursor:pointer}
+.chip[aria-pressed=true]{background:var(--ink);color:var(--ground);font-weight:600}
+.spacer{flex:1}
+.refresh{border:0;background:none;color:var(--soft);font-size:22px;cursor:pointer;padding:6px}
+.hero{display:flex;align-items:center;justify-content:space-between;margin:22px 0 4px}
+.hero h1{font-size:44px;margin:0;font-weight:800;letter-spacing:0}
+.disc{width:64px;height:64px;border-radius:50%;display:grid;place-items:center;color:var(--ground);font-size:34px;font-weight:800}
+.sub{color:var(--soft);font-size:17px;margin:0}
+.day{font-weight:600;font-size:15px;margin:6px 0 18px}
+.strip{display:flex;gap:2px;height:16px;align-items:center}
+.strip i{flex:1;border-radius:4px}
+.bikes{display:flex;height:26px}
+.bikes span{flex:1;display:flex;justify-content:center}
+.legend{display:flex;justify-content:space-between;color:var(--soft);font-size:13px;margin-top:4px}
+.legend b{color:var(--ink)}
+h2{font-size:14px;color:var(--soft);font-weight:600;margin:26px 0 6px;text-transform:uppercase;letter-spacing:.04em}
+.list{background:var(--card);border-radius:16px;padding:4px 14px}
+.row{display:grid;grid-template-columns:52px 14px 1fr auto;gap:10px;align-items:center;padding:9px 0;border-bottom:1px solid rgba(128,128,128,.18)}
+.row:last-child{border:0}
+.row .h{font-weight:600}.row.t .h{color:var(--soft)}
+.dot{width:14px;height:14px;border-radius:50%}
+.row .d{color:var(--soft);font-size:14px}
+.row .tp{font-weight:600;text-align:right}
+.sep{padding:8px 0 2px;font-size:13px;color:var(--soft);font-weight:600}
+.msg{padding:30px 0;color:var(--soft);text-align:center}
+.foot{color:var(--soft);font-size:12px;margin-top:18px;text-align:center}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+  <div class="top" id="top"></div>
+  <div id="out"><p class="msg">Je regarde le ciel…</p></div>
+</main>
+<script>
+const PLACES=[{name:"Portet",lat:43.53,lon:1.4},{name:"Pinsaguel",lat:43.5,lon:1.38},{name:"Toulouse",lat:43.6,lon:1.44}];
+const ZONE="Europe/Paris",END=20,STRIP=12;
+const WORDS=["En selle","Prudence","Voiture"],MARK=["✓","!","✕"],COLOR=["var(--go)","var(--care)","var(--car)"];
+const BIKE="M7.8 13.4A2.9 2.9 0 1 1 2 13.4A2.9 2.9 0 1 1 7.8 13.4ZM18 13.4A2.9 2.9 0 1 1 12.2 13.4A2.9 2.9 0 1 1 18 13.4ZM4.9 13.4L8 7.8L13.3 7.8L9.9 13.4ZM9.9 13.4L7.2 5.8M6 5.8L8.6 5.8M15.1 13.4L12.4 4.6L14.6 4.6";
+
+// Règles identiques au widget : pluie, risque de pluie, rafales, gel
+const grade=r=>(r.p>=60||r.mm>=1||r.g>=60||r.t<=0?2:r.p>=30||r.mm>=0.3||r.g>=40||r.t<=3?1:0);
+const kind=r=>(r.p>=30||r.mm>=0.3?"Pluie":r.g>=40?"Vent":r.t<=0?"Gel":r.t<=3?"Froid":"Sec");
+const reason=r=>(r.p>=30||r.mm>=0.3?"Pluie "+r.p+" %":r.g>=40?"Vent "+Math.round(r.g)+" km/h":r.t<=0?"Gel":r.t<=3?"Froid":"Sec");
+const span=h0=>25+END-h0;
+const hourOf=d=>+new Intl.DateTimeFormat("en-GB",{timeZone:ZONE,hour:"numeric",hourCycle:"h23"}).format(d);
+
+function analyse(hourly,h0){
+  const n=span(h0),take=a=>Array.from({length:n},(_,k)=>a[h0+k]??0);
+  const p=take(hourly.precipitation_probability),mm=take(hourly.precipitation),g=take(hourly.wind_gusts_10m),t=take(hourly.temperature_2m);
+  const rows=p.map((_,i)=>({p:p[i],mm:mm[i],g:g[i],t:t[i]})),gs=rows.map(grade);
+  const verdict=Math.max(...gs),worst=rows.reduce((a,r)=>grade(r)>grade(a)?r:a,rows[0]);
+  const hr=i=>((h0+i)%24)+" h",hrd=i=>hr(i)+(h0+i>=24?" dem.":"");
+  const nxt=gs.indexOf(0),bad=gs.findIndex(v=>v>=1);
+  const day=gs[0]>=1?(nxt>0?kind(rows[0])+" jusqu'à "+hrd(nxt):"Rien de bon d'ici "+END+" h dem."):bad>=0?kind(rows[bad])+" dès "+hrd(bad):"RAS jusqu'à "+END+" h dem.";
+  return{rows,gs,verdict,worst,day,h0,first:gs.slice(0,STRIP).indexOf(0)};
+}
+
+let place=+(()=>{try{return localStorage.getItem("place")}catch(e){return 0}})()||0;
+const $=id=>document.getElementById(id);
+
+function drawTop(){
+  $("top").innerHTML="";
+  PLACES.forEach((p,i)=>{
+    const b=document.createElement("button");b.className="chip";b.textContent=p.name;b.setAttribute("aria-pressed",i===place);
+    b.onclick=()=>{place=i;try{localStorage.setItem("place",i)}catch(e){}drawTop();load()};
+    $("top").appendChild(b);
+  });
+  const s=document.createElement("span");s.className="spacer";$("top").appendChild(s);
+  const r=document.createElement("button");r.className="refresh";r.textContent="↻";r.setAttribute("aria-label","Actualiser");r.onclick=load;$("top").appendChild(r);
+}
+
+function render(a){
+  const{rows,gs,verdict,worst,day,h0,first}=a,hr=i=>((h0+i)%24)+" h";
+  let h=`<div class="hero"><h1>${WORDS[verdict]}</h1><div class="disc" style="background:${COLOR[verdict]}" aria-label="${WORDS[verdict]}">${MARK[verdict]}</div></div>`;
+  h+=`<p class="sub">${reason(worst)} · ${Math.round(rows[0].t)} °C</p><p class="day">${day}</p>`;
+  const st=gs.slice(0,STRIP);
+  h+=`<div class="bikes">`+st.map((_,i)=>`<span>${i===first?`<svg width="22" height="22" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><title>Premier créneau favorable</title><path d="${BIKE}"/></svg>`:""}</span>`).join("")+`</div>`;
+  h+=`<div class="strip" role="img" aria-label="Prochaines heures">`+st.map(v=>`<i style="background:${COLOR[v]};height:${16-4*v}px"></i>`).join("")+`</div>`;
+  h+=`<div class="legend"><b>Maint.</b><span>${hr(STRIP)}</span></div>`;
+  h+=`<h2>Heure par heure</h2><div class="list">`;
+  let sepDone=false;
+  rows.forEach((r,i)=>{
+    const tom=h0+i>=24;
+    if(tom&&!sepDone){sepDone=true;h+=`<div class="sep">Demain</div>`}
+    const mm=r.mm>=0.1?" · "+r.mm.toFixed(1).replace(".",",")+" mm":"";
+    h+=`<div class="row${tom?" t":""}"><span class="h">${(h0+i)%24} h</span><span class="dot" style="background:${COLOR[gs[i]]}"></span><span class="d">Pluie ${r.p} %${mm} · vent ${Math.round(r.g)} km/h</span><span class="tp">${Math.round(r.t)} °C</span></div>`;
+  });
+  h+=`</div><p class="foot">Mis à jour à ${new Intl.DateTimeFormat("fr-FR",{timeZone:ZONE,hour:"2-digit",minute:"2-digit"}).format(new Date())} · météo Open-Meteo · verdict jusqu'à ${END} h demain</p>`;
+  $("out").innerHTML=h;
+}
+
+async function load(){
+  const p=PLACES[place];
+  $("out").innerHTML='<p class="msg">Je regarde le ciel…</p>';
+  try{
+    const r=await fetch("https://api.open-meteo.com/v1/forecast?latitude="+p.lat+"&longitude="+p.lon+"&hourly=precipitation_probability,precipitation,wind_gusts_10m,temperature_2m&forecast_days=2&timezone="+encodeURIComponent(ZONE));
+    if(!r.ok)throw new Error(r.status);
+    const d=await r.json();
+    render(analyse(d.hourly,hourOf(new Date())));
+  }catch(e){
+    $("out").innerHTML='<p class="msg">Pas de météo pour le moment. Vérifiez la connexion puis touchez ↻.</p>';
+  }
+}
+if(typeof document!=="undefined"&&document.getElementById("top")&&!window.__test){drawTop();load();setInterval(load,30*60*1000);document.addEventListener("visibilitychange",()=>{if(!document.hidden)load()})}
+</script>
+</body>
+</html>
